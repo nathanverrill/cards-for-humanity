@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cards for Humanity</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 4vh 1.5rem;
+    background: #fff;
+    color: #111; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  main { width: 100%; display: flex; flex-direction: column; align-items: center; }
+  .top { width: min(900px, 100%); display: flex; justify-content: space-between; align-items: center; opacity: .6; }
+  .top button { background: none; border: 1px solid #0004; color: #111; padding: .3rem .8rem; border-radius: 6px; cursor: pointer; margin-left: .4rem; }
+  .card {
+    margin: 3vh 0; padding: 2.5rem; border-radius: 22px; box-shadow: 0 12px 35px #0003;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .black {
+    width: min(380px, 85vw, 50vh); aspect-ratio: 5 / 7; padding: 1.8rem;
+    background: #111; color: #fff; font-size: clamp(1.2rem, 3.2vh, 1.9rem); font-weight: 700; line-height: 1.25;
+  }
+  .brand { font-size: .85rem; font-weight: 700; opacity: .8; }
+  .blank { display: inline-block; min-width: 5ch; border-bottom: 4px solid #fff; }
+  .filled { color: #ffd166; }
+  form { width: min(380px, 85vw, 50vh); display: grid; gap: .5rem; }
+  input { font-size: 1rem; padding: .5rem .7rem; border-radius: 8px; border: 1px solid #ccc; }
+  form button { font-size: 1rem; font-weight: 700; padding: .6rem; border: none; border-radius: 8px; background: #111; color: #fff; cursor: pointer; }
+  .white { background: #fdfbf5; border: 1px solid #e5e2d8; width: min(900px, 100%); font-size: 1.35rem; line-height: 1.55; }
+  .white h1 { margin-top: 0; }
+  .white strong { background: #ffd16688; padding: 0 .2em; border-radius: 4px; }
+  #art { width: min(900px, 100%); text-align: center; font-size: 1.3rem; }
+  #art img { width: 100%; border-radius: 22px; box-shadow: 0 12px 35px #0003; }
+  #art button { margin-top: 1rem; font-size: 1rem; padding: .5rem 1rem; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+  .painting { animation: pulse 1.6s ease-in-out infinite; padding: 3rem; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  #recap { width: min(900px, 100%); margin-top: 3rem; font-size: 1.1rem; line-height: 1.5; opacity: .9; }
+  #recap li { margin-bottom: .6rem; }
+  #recap em { opacity: .75; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span id="progress"></span>
+    <span><button id="back">Back</button><button id="restart">Restart</button></span>
+  </div>
+
+  <main id="play" hidden>
+    <div class="card black"><div id="question"></div><div class="brand">Cards for Humanity</div></div>
+    <form id="form">
+      <input id="answer" placeholder="Winning answer" autocomplete="off" required>
+      <input id="note" placeholder="Note (who played it, etc.)" autocomplete="off">
+      <button>Next card &rarr;</button>
+    </form>
+  </main>
+
+  <main id="end" hidden>
+    <div class="card white" id="story"></div>
+    <div id="art"></div>
+    <ol id="recap"></ol>
+  </main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const store = {
+  get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let questions = [], madlib = "", answers = store.get("cfh-answers") || [];
+
+async function init() {
+  const [q, m] = await Promise.all(["questions.md", "madlib.md"].map(f => fetch(f, { cache: "no-store" }).then(r => r.text())));
+  questions = q.split("\n").map(l => l.match(/^\s*(?:[-*]|\d+\.)\s+(.+)/)).filter(Boolean).map(x => x[1].trim());
+  madlib = m;
+  render();
+}
+
+function render(prev) {
+  store.set("cfh-answers", answers);
+  const i = answers.length;
+  if (i >= questions.length) return showEnd();
+  $("#play").hidden = false; $("#end").hidden = true;
+  $("#progress").textContent = `Card ${i + 1} of ${questions.length}`;
+  $("#answer").value = prev?.answer || "";
+  $("#note").value = prev?.note || "";
+  drawCard();
+  $("#answer").focus();
+}
+
+function drawCard() {
+  const q = esc(questions[answers.length]), a = $("#answer").value.trim();
+  const fill = a ? `<span class="filled">${esc(a)}</span>` : `<span class="blank">&nbsp;</span>`;
+  $("#question").innerHTML = /_{3,}/.test(q) ? q.replace(/_{3,}/g, () => fill) : q + (a ? `<div>${fill}</div>` : "");
+}
+
+function showEnd() {
+  $("#play").hidden = true; $("#end").hidden = false;
+  $("#progress").textContent = "The results are in";
+  const story = madlib.replace(/\{\{\s*(\d+)\s*\}\}/g, (_, n) => esc(answers[n - 1]?.answer ?? "???"));
+  $("#story").innerHTML = marked.parse(story);
+  $("#recap").innerHTML = questions.map((q, i) =>
+    `<li>${esc(q)} <b>${esc(answers[i].answer)}</b>${answers[i].note ? `<br><em>${esc(answers[i].note)}</em>` : ""}</li>`).join("");
+  const saved = store.get("cfh-image");
+  saved ? showImage(saved) : paint($("#story").innerText);
+}
+
+async function paint(prompt) {
+  $("#art").innerHTML = `<div class="painting">🎨 Painting your masterpiece…</div>`;
+  try {
+    const r = await fetch("/api/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    store.set("cfh-image", data.url);
+    showImage(data.url);
+  } catch (e) {
+    $("#art").innerHTML = `<p>Image failed: ${esc(String(e.message))}</p><button id="again">Try again</button>`;
+    $("#again").onclick = () => paint($("#story").innerText);
+  }
+}
+
+function showImage(url) {
+  $("#art").innerHTML = `<img src="${esc(url)}" alt="AI illustration of the madlib"><br><button id="again">Paint another</button>`;
+  $("#again").onclick = () => paint($("#story").innerText);
+}
+
+$("#answer").addEventListener("input", drawCard);
+$("#form").addEventListener("submit", e => {
+  e.preventDefault();
+  answers.push({ answer: $("#answer").value.trim(), note: $("#note").value.trim() });
+  render();
+});
+$("#back").onclick = () => { if (answers.length) { store.set("cfh-image", null); render(answers.pop()); } };
+$("#restart").onclick = () => { if (confirm("Clear all answers and start over?")) { answers = []; store.set("cfh-image", null); render(); } };
+
+init();
+</script>
+</body>
+</html>
